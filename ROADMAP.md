@@ -252,8 +252,8 @@ jobs:
 ---
 
 ## Status
-- [ ] Repo created
-- [ ] Initial data seeded
-- [ ] Nursery supplement run
-- [ ] GitHub Action running
-- [ ] GitHub Pages live
+- [x] Repo created
+- [x] Initial data seeded
+- [x] Nursery supplement run
+- [x] GitHub Action running
+- [x] GitHub Pages live
