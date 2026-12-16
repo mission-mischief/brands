@@ -37,7 +37,7 @@ SELECT
   addresses[1].locality AS city,
   addresses[1].region AS state,
   addresses[1].postcode AS zip,
-  geometry,
+  to_hex(cast(geometry AS varbinary)) AS geometry,
   websites[1] AS website,
   phones[1] AS phone
 FROM overture.places
@@ -109,9 +109,15 @@ function rowToObject(headers, row) {
 }
 
 function parsePoint(geometry) {
-  const m = (geometry || '').match(/POINT\s*\(([\d.\-]+)\s+([\d.\-]+)\)/);
-  if (!m) return null;
-  return { lng: parseFloat(m[1]), lat: parseFloat(m[2]) };
+  if (!geometry) return null;
+  try {
+    const buf = Buffer.from(geometry, 'hex');
+    if (buf.length < 21) return null;
+    const lng = buf.readDoubleLE(5);
+    const lat = buf.readDoubleLE(13);
+    if (!isFinite(lng) || !isFinite(lat)) return null;
+    return { lng, lat };
+  } catch { return null; }
 }
 
 async function main() {
