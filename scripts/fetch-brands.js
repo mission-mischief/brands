@@ -37,8 +37,7 @@ SELECT
   addresses[1].locality AS city,
   addresses[1].region AS state,
   addresses[1].postcode AS zip,
-  regexp_extract(geometry, 'POINT\s*\(([\d.\-]+)\s+[\d.\-]+\)', 1) AS lng,
-  regexp_extract(geometry, 'POINT\s*\([\d.\-]+\s+([\d.\-]+)\)', 1) AS lat,
+  geometry,
   websites[1] AS website,
   phones[1] AS phone
 FROM overture.places
@@ -109,6 +108,12 @@ function rowToObject(headers, row) {
   return obj;
 }
 
+function parsePoint(geometry) {
+  const m = (geometry || '').match(/POINT\s*\(([\d.\-]+)\s+([\d.\-]+)\)/);
+  if (!m) return null;
+  return { lng: parseFloat(m[1]), lat: parseFloat(m[2]) };
+}
+
 async function main() {
   console.log('Starting Athena query...');
 
@@ -126,33 +131,43 @@ async function main() {
 
   const today = new Date().toISOString().slice(0, 10);
 
-  const places = rows.map(row => {
-    const r = rowToObject(headers, row);
-    const brand = r.brand || '';
-    return {
-      id: buildId({ ...r, overtureId: r.id }),
-      name: r.name || brand,
-      brand,
-      type: 'brands',
-      subtype: BRAND_SUBTYPES[brand] || 'other',
-      address: r.address || null,
-      city: r.city || null,
-      state: r.state || null,
-      zip: r.zip || null,
-      lat: r.lat ? parseFloat(r.lat) : null,
-      lng: r.lng ? parseFloat(r.lng) : null,
-      website: r.website || null,
-      phone: r.phone || null,
-      verified: false,
-      active: true,
-      flagged: false,
-      flagCount: 0,
-      ratingAvg: null,
-      ratingCount: 0,
-      overtureId: r.id || null,
-      lastUpdated: today
-    };
-  });
+  const ATM_PATTERN = /\batm\b/i;
+
+  const places = rows
+    .map(row => {
+      const r = rowToObject(headers, row);
+      const brand = r.brand || '';
+      const name = r.name || brand;
+      if (ATM_PATTERN.test(name)) return null;
+
+      const coords = parsePoint(r.geometry);
+      const state = (r.state || '').replace(/^US-/, '');
+
+      return {
+        id: buildId({ ...r, overtureId: r.id, state }),
+        name,
+        brand,
+        type: 'brands',
+        subtype: BRAND_SUBTYPES[brand] || 'other',
+        address: r.address || null,
+        city: r.city || null,
+        state: state || null,
+        zip: r.zip || null,
+        lat: coords?.lat ?? null,
+        lng: coords?.lng ?? null,
+        website: r.website || null,
+        phone: r.phone || null,
+        verified: false,
+        active: true,
+        flagged: false,
+        flagCount: 0,
+        ratingAvg: null,
+        ratingCount: 0,
+        overtureId: r.id || null,
+        lastUpdated: today
+      };
+    })
+    .filter(Boolean);
 
   mkdirSync('data', { recursive: true });
   writeFileSync('data/brands.json', JSON.stringify(places, null, 2));
